@@ -2100,6 +2100,14 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     charge.start_time
                 ),
                 "location": await self._charge_location(charge),
+                "odometer": self._format_optional_number(
+                    charge.completion_odometer_km,
+                    1,
+                ),
+                "outside_temperature": self._format_optional_number(
+                    charge.outside_temperature_c,
+                    1,
+                ),
                 "energy_kwh": self._format_optional_number(
                     charge.energy_added_kwh,
                     2,
