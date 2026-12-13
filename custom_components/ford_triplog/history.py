@@ -425,6 +425,22 @@ class FordTriplogHistory:
         capacity = float(battery_capacity_kwh)
         if capacity <= 0:
             raise ValueError("Battery capacity must be greater than zero")
+        try:
+            electricity_price = (
+                float(electricity_price_per_kwh)
+                if electricity_price_per_kwh is not None
+                else None
+            )
+        except (TypeError, ValueError):
+            electricity_price = None
+        try:
+            fuel_price = (
+                float(fuel_price_per_litre)
+                if fuel_price_per_litre is not None
+                else None
+            )
+        except (TypeError, ValueError):
+            fuel_price = None
 
         trips = await self.get_all_trips()
         updated = 0
@@ -476,23 +492,23 @@ class FordTriplogHistory:
             )
             trip["fuel_used_litres"] = fuel_used
             trip["electricity_price_per_kwh"] = (
-                electricity_price_per_kwh
-                if electricity_price_per_kwh is not None
+                electricity_price
+                if electricity_price is not None
                 else trip.get("electricity_price_per_kwh")
             )
             trip["fuel_price_per_litre"] = (
-                fuel_price_per_litre
-                if fuel_price_per_litre is not None
+                fuel_price
+                if fuel_price is not None
                 else trip.get("fuel_price_per_litre")
             )
             electric_cost = (
-                energy * electricity_price_per_kwh
-                if energy is not None and electricity_price_per_kwh is not None
+                energy * electricity_price
+                if energy is not None and electricity_price is not None
                 else trip.get("electric_cost")
             )
             fuel_cost = (
-                fuel_used * fuel_price_per_litre
-                if fuel_used is not None and fuel_price_per_litre is not None
+                fuel_used * fuel_price
+                if fuel_used is not None and fuel_price is not None
                 else trip.get("fuel_cost")
             )
             trip["electric_cost"] = electric_cost
@@ -502,7 +518,12 @@ class FordTriplogHistory:
                 if value is not None
             ]
             trip["cost_total"] = sum(cost_parts) if cost_parts else None
-            trip["currency"] = currency
+            if (
+                electricity_price is not None
+                or fuel_price is not None
+                or not trip.get("currency")
+            ):
+                trip["currency"] = currency
 
             if await self.storage.save_trip(trip):
                 updated += 1
@@ -520,7 +541,7 @@ class FordTriplogHistory:
         updated_charges = 0
         latest_charge = None
         latest_charge_key = ""
-        if electricity_price_per_kwh is not None:
+        if electricity_price is not None:
             charges = await self.get_all_charges()
             for original in charges:
                 if not isinstance(original, dict):
@@ -536,9 +557,9 @@ class FordTriplogHistory:
                 if billed_energy <= 0:
                     continue
 
-                energy_cost = billed_energy * float(electricity_price_per_kwh)
+                energy_cost = billed_energy * electricity_price
                 charge["energy_cost"] = energy_cost
-                charge["energy_price_per_kwh"] = float(electricity_price_per_kwh)
+                charge["energy_price_per_kwh"] = electricity_price
                 charge["currency"] = currency
                 charge["cost_source"] = "configured_price"
                 fee_total = sum(
