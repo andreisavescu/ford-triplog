@@ -94,6 +94,11 @@ from .charging_site_lookup import (
 
 from .const import (
     CONF_BATTERY_CAPACITY,
+    CONF_TRIP_DISTANCE,
+    CONF_FUEL_CONSUMPTION,
+    CONF_OUTSIDE_TEMPERATURE,
+    CONF_ELECTRICITY_PRICE,
+    CONF_FUEL_PRICE,
     CONF_VEHICLE_ID,
     DEFAULT_BATTERY_CAPACITY_KWH,
     CONF_IGNITION,
@@ -356,6 +361,9 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                     config.get(CONF_TRACKER),
                     config.get(CONF_SOC),
                     config.get(CONF_CHARGING),
+                    config.get(CONF_TRIP_DISTANCE),
+                    config.get(CONF_FUEL_CONSUMPTION),
+                    config.get(CONF_OUTSIDE_TEMPERATURE),
                 )
                 if entity_id
             )
@@ -1128,6 +1136,9 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             "charging",
             CONF_PLUG_STATUS,
             CONF_LAST_CHARGE,
+            CONF_TRIP_DISTANCE,
+            CONF_FUEL_CONSUMPTION,
+            CONF_OUTSIDE_TEMPERATURE,
         ):
             entity_id = self.config.get(key)
             st = self.hass.states.get(entity_id) if entity_id else None
@@ -1178,8 +1189,17 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             if tracker_entity_id
             else None
         )
-        data["latitude"] = tracker.attributes.get("latitude") if tracker else None
-        data["longitude"] = tracker.attributes.get("longitude") if tracker else None
+        data["trip_distance_km"] = optional_float(data.get(CONF_TRIP_DISTANCE))
+        data["fuel_consumption_l_100km"] = optional_float(data.get(CONF_FUEL_CONSUMPTION))
+        temperature_entity_id = self.config.get(CONF_OUTSIDE_TEMPERATURE)
+        temperature_entity = self.hass.states.get(temperature_entity_id) if temperature_entity_id else None
+        temperature_c = optional_float(temperature_entity.state if temperature_entity else None)
+        temperature_unit = str((temperature_entity.attributes or {}).get("unit_of_measurement", "°C") if temperature_entity else "°C").strip().lower()
+        if temperature_c is not None and temperature_unit in {"°f", "fahrenheit", "f"}:
+            temperature_c = (temperature_c - 32.0) * 5.0 / 9.0
+        data["outside_temperature_c"] = temperature_c
+
+        data["latitude"] = tracker.attributes.get("latitude") if tracker else None        data["longitude"] = tracker.attributes.get("longitude") if tracker else None
 
         # HA last_updated is the observation time, not the OEM sampling time.
         # Pair GPS JSON timestamps only with matching VIN tracker coordinates.
