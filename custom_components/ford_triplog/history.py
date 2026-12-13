@@ -439,11 +439,16 @@ class FordTriplogHistory:
                 start_soc = float(trip.get("start_soc"))
                 end_soc = float(trip.get("end_soc"))
             except (TypeError, ValueError):
-                energy = trip.get("energy_used_kwh")
+                try:
+                    energy = float(trip.get("energy_used_kwh"))
+                except (TypeError, ValueError):
+                    energy = None
+                soc_used = trip.get("soc_used")
                 soc_recovered = trip.get("soc_recovered")
                 regenerated = trip.get("regenerated_energy_kwh")
             else:
                 energy = (start_soc - end_soc) * capacity / 100.0
+                soc_used = start_soc - end_soc
                 soc_recovered = max(end_soc - start_soc, 0.0)
                 regenerated = soc_recovered * capacity / 100.0
 
@@ -454,18 +459,11 @@ class FordTriplogHistory:
 
             trip["battery_capacity_kwh"] = capacity
             trip["energy_used_kwh"] = energy
-            trip["soc_used"] = (
-                start_soc - end_soc
-                if energy is not None
-                else trip.get("soc_used")
-            )
+            trip["soc_used"] = soc_used
             trip["soc_recovered"] = soc_recovered
             trip["regenerated_energy_kwh"] = regenerated
-            trip["consumption_kwh_100km"] = (
-                energy / distance * 100.0
-                if energy is not None and distance is not None and distance > 0
-                else None
-            )
+            if energy is not None and distance is not None and distance > 0:
+                trip["consumption_kwh_100km"] = energy / distance * 100.0
 
             try:
                 fuel_rate = float(trip.get("fuel_consumption_l_100km"))
@@ -474,21 +472,31 @@ class FordTriplogHistory:
             fuel_used = (
                 fuel_rate * distance / 100.0
                 if fuel_rate is not None and distance is not None and distance >= 0
-                else None
+                else trip.get("fuel_used_litres")
             )
             trip["fuel_used_litres"] = fuel_used
-            trip["electricity_price_per_kwh"] = electricity_price_per_kwh
-            trip["fuel_price_per_litre"] = fuel_price_per_litre
-            trip["electric_cost"] = (
+            trip["electricity_price_per_kwh"] = (
+                electricity_price_per_kwh
+                if electricity_price_per_kwh is not None
+                else trip.get("electricity_price_per_kwh")
+            )
+            trip["fuel_price_per_litre"] = (
+                fuel_price_per_litre
+                if fuel_price_per_litre is not None
+                else trip.get("fuel_price_per_litre")
+            )
+            electric_cost = (
                 energy * electricity_price_per_kwh
                 if energy is not None and electricity_price_per_kwh is not None
-                else None
+                else trip.get("electric_cost")
             )
-            trip["fuel_cost"] = (
+            fuel_cost = (
                 fuel_used * fuel_price_per_litre
                 if fuel_used is not None and fuel_price_per_litre is not None
-                else None
+                else trip.get("fuel_cost")
             )
+            trip["electric_cost"] = electric_cost
+            trip["fuel_cost"] = fuel_cost
             cost_parts = [
                 value for value in (trip["electric_cost"], trip["fuel_cost"])
                 if value is not None
