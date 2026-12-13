@@ -74,6 +74,11 @@ CONF_ODOMETER: Final = "odometer"
 CONF_TRACKER: Final = "tracker"
 CONF_SOC: Final = "soc"
 CONF_CHARGING: Final = "charging"
+CONF_TRIP_DISTANCE: Final = "trip_distance"
+CONF_FUEL_CONSUMPTION: Final = "fuel_consumption"
+CONF_OUTSIDE_TEMPERATURE: Final = "outside_temperature"
+CONF_ELECTRICITY_PRICE: Final = "electricity_price_per_kwh"
+CONF_FUEL_PRICE: Final = "fuel_price_per_litre"
 # Runtime-only optional plug-state source. It is auto-detected from the
 # selected Ford vehicle device and is intentionally not exposed in the
 # config flow.
