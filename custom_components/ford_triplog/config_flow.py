@@ -1807,7 +1807,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     )
                     unchanged = (
                         str(user_input[CONF_CHARGE_CURRENCY]).upper()
-                        == str(charge.currency or "CHF").upper()
+                        == str(charge.currency or "RON").upper()
                     )
                     for field, attr in cost_fields:
                         if field not in user_input:
@@ -3871,7 +3871,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                         "note": user_input.get(CONF_PAUSE_NOTE, ""),
                         "location": user_input.get(CONF_PAUSE_LOCATION, ""),
                         "cost_total": user_input.get(CONF_PAUSE_COST_TOTAL),
-                        "currency": user_input.get(CONF_PAUSE_CURRENCY, "CHF"),
+                        "currency": user_input.get(CONF_PAUSE_CURRENCY, "RON"),
                     }
                 )
 
@@ -8197,7 +8197,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
         Existing records and explicitly recognized document currencies are never
         rewritten when Home Assistant's configured currency changes.
         """
-        return str(self.hass.config.currency or "CHF").strip().upper() or "CHF"
+        return str(self.hass.config.currency or "RON").strip().upper() or "RON"
 
     async def async_step_financing_add_leasing(
         self, user_input: dict[str, Any] | None = None
