@@ -6520,12 +6520,8 @@ class FordTriplogOptionsFlow(OptionsFlow):
                         context_config.get(CONF_BATTERY_CAPACITY)
                         or DEFAULT_BATTERY_CAPACITY_KWH
                     ),
-                    electricity_price_per_kwh=optional_float(
-                        context_config.get(CONF_ELECTRICITY_PRICE)
-                    ),
-                    fuel_price_per_litre=optional_float(
-                        context_config.get(CONF_FUEL_PRICE)
-                    ),
+                    electricity_price_per_kwh=context_config.get(CONF_ELECTRICITY_PRICE),
+                    fuel_price_per_litre=context_config.get(CONF_FUEL_PRICE),
                     currency="RON",
                 )
                 from homeassistant.components import persistent_notification
