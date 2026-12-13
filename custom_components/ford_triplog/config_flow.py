@@ -1821,17 +1821,50 @@ class FordTriplogOptionsFlow(OptionsFlow):
                             self._selected_charge_id
                         )
                     else:
+                        billed_energy_input = user_input.get(
+                            CONF_CHARGE_ENERGY_BILLED_KWH
+                        )
+                        energy_cost_input = user_input.get(
+                            CONF_CHARGE_ENERGY_COST
+                        )
+                        configured_electricity_price = context_config.get(
+                            CONF_ELECTRICITY_PRICE
+                        )
+                        configured_price_applied = False
+                        try:
+                            billed_energy_value = float(billed_energy_input)
+                            configured_price_value = float(
+                                configured_electricity_price
+                            )
+                        except (TypeError, ValueError):
+                            billed_energy_value = 0.0
+                            configured_price_value = 0.0
+                        try:
+                            entered_energy_cost = float(energy_cost_input or 0)
+                        except (TypeError, ValueError):
+                            entered_energy_cost = 0.0
+                        if (
+                            billed_energy_value > 0
+                            and configured_price_value > 0
+                            and entered_energy_cost <= 0
+                        ):
+                            energy_cost_input = (
+                                billed_energy_value * configured_price_value
+                            )
+                            configured_price_applied = True
+
                         result = await manager.async_set_cost(
                             self._selected_charge_id,
-                            currency=user_input[
+                            currency="RON" if configured_price_applied else user_input[
                                 CONF_CHARGE_CURRENCY
                             ],
                             cost_total=None,
-                            energy_billed_kwh=user_input.get(
-                                CONF_CHARGE_ENERGY_BILLED_KWH
-                            ),
-                            energy_cost=user_input.get(
-                                CONF_CHARGE_ENERGY_COST
+                            energy_billed_kwh=billed_energy_input,
+                            energy_cost=energy_cost_input,
+                            cost_source=(
+                                "configured_price"
+                                if configured_price_applied
+                                else "manual"
                             ),
                             session_fee=user_input.get(
                                 CONF_CHARGE_SESSION_FEE
