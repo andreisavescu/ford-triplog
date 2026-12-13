@@ -361,9 +361,6 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                     config.get(CONF_TRACKER),
                     config.get(CONF_SOC),
                     config.get(CONF_CHARGING),
-                    config.get(CONF_TRIP_DISTANCE),
-                    config.get(CONF_FUEL_CONSUMPTION),
-                    config.get(CONF_OUTSIDE_TEMPERATURE),
                 )
                 if entity_id
             )
@@ -3506,6 +3503,7 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 "end_time": end_time,
                 "gps_updated_at": state.get("gps_updated_at"),
                 "trip_distance_km": state.get("trip_distance_km"),
+                "trip_distance_source": "fordpass" if self.config.get(CONF_TRIP_DISTANCE) else None,
                 "fuel_consumption_l_100km": state.get("fuel_consumption_l_100km"),
                 "outside_temperature_c": state.get("outside_temperature_c"),
             }
@@ -3523,7 +3521,7 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 longitude=state.get("longitude"),
                 end_time=end_time,
                 distance_km=state.get("trip_distance_km"),
-                distance_source="fordpass" if state.get("trip_distance_km") is not None else None,
+                distance_source="fordpass" if self.config.get(CONF_TRIP_DISTANCE) else None,
                 fuel_consumption_l_100km=state.get("fuel_consumption_l_100km"),
                 outside_temperature_c=state.get("outside_temperature_c"),
             )
@@ -4400,9 +4398,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
 
         if start_soc is not None and end_soc is not None:
             soc_delta = start_soc - end_soc
-            trip["energy_used_kwh"] = round(
-                (soc_delta / 100) * self.battery_capacity,
-                2,
+            trip["energy_used_kwh"] = (
+                (soc_delta / 100) * self.battery_capacity
             )
         else:
             trip["energy_used_kwh"] = None
@@ -4413,12 +4410,9 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             distance_km = 0.0
 
         trip["consumption_kwh_100km"] = (
-            round(
-                float(trip["energy_used_kwh"])
+            float(trip["energy_used_kwh"])
                 / distance_km
-                * 100,
-                1,
-            )
+                * 100
             if distance_km > 0
             and trip.get("energy_used_kwh") is not None
             else None
@@ -5072,7 +5066,7 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 address=end_state.get("address"),
                 end_time=end_state.get("end_time"),
                 distance_km=end_state.get("trip_distance_km"),
-                distance_source="fordpass" if end_state.get("trip_distance_km") is not None else None,
+                distance_source=end_state.get("trip_distance_source"),
                 fuel_consumption_l_100km=end_state.get("fuel_consumption_l_100km"),
                 outside_temperature_c=end_state.get("outside_temperature_c"),
             )
