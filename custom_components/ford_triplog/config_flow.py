@@ -6524,6 +6524,28 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     fuel_price_per_litre=context_config.get(CONF_FUEL_PRICE),
                     currency="RON",
                 )
+                # Rebuild Journey aggregates over the full archived trip range
+                # so decimal distances and recalculated energy/cost values flow
+                # through to Journey totals as well.
+                trips = await history.get_all_trips()
+                journey_rebuilder = getattr(
+                    runtime_data.get("coordinator"),
+                    "journey_rebuilder",
+                    None,
+                )
+                if trips and journey_rebuilder is not None:
+                    trip_dates = []
+                    for trip in trips:
+                        parsed = dt_util.parse_datetime(
+                            str(trip.get("start_time") or "")
+                        )
+                        if parsed is not None:
+                            trip_dates.append(dt_util.as_local(parsed).date())
+                    if trip_dates:
+                        await journey_rebuilder.async_rebuild_journeys(
+                            start_date=min(trip_dates),
+                            end_date=max(trip_dates),
+                        )
                 from homeassistant.components import persistent_notification
                 persistent_notification.async_create(
                     self.hass,
