@@ -112,6 +112,11 @@ from .services import (
 
 from .const import (
     CONF_CHARGING,
+    CONF_TRIP_DISTANCE,
+    CONF_FUEL_CONSUMPTION,
+    CONF_OUTSIDE_TEMPERATURE,
+    CONF_ELECTRICITY_PRICE,
+    CONF_FUEL_PRICE,
     CONF_IGNITION,
     CONF_LAST_CHARGE,
     CONF_ODOMETER,
@@ -555,7 +560,7 @@ class FordTriplogConfigFlow(
             if _contains_ford_triplog_input(
                 self.hass,
                 user_input,
-                (CONF_IGNITION, CONF_ODOMETER, CONF_TRACKER, CONF_SOC, CONF_CHARGING),
+                (CONF_IGNITION, CONF_ODOMETER, CONF_TRACKER, CONF_SOC, CONF_CHARGING, CONF_TRIP_DISTANCE, CONF_FUEL_CONSUMPTION, CONF_OUTSIDE_TEMPERATURE),
             ):
                 errors["base"] = "ford_triplog_entity_not_allowed"
             else:
@@ -833,6 +838,21 @@ class FordTriplogConfigFlow(
                 ),
                 vol.Optional(CONF_CHARGING): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_TRIP_DISTANCE): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_FUEL_CONSUMPTION): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_OUTSIDE_TEMPERATURE): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_ELECTRICITY_PRICE): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(CONF_FUEL_PRICE): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
                 ),
                 vol.Required(CONF_SMART_TRIP, default=True): selector.BooleanSelector(),
                 vol.Required(CONF_SMART_TRIP_TIMEOUT, default=300): selector.NumberSelector(
@@ -6570,6 +6590,9 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     CONF_SOC,
                     CONF_CHARGING,
                     CONF_LAST_CHARGE,
+                    CONF_TRIP_DISTANCE,
+                    CONF_FUEL_CONSUMPTION,
+                    CONF_OUTSIDE_TEMPERATURE,
                 ),
             ):
                 errors["base"] = "ford_triplog_entity_not_allowed"
@@ -6580,7 +6603,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 # Optional vehicle sources must explicitly override values from
                 # config_entry.data as well. Storing None makes it possible to
                 # disable a source that was selected during initial setup.
-                for key in (CONF_SOC, CONF_CHARGING, CONF_LAST_CHARGE):
+                for key in (CONF_SOC, CONF_CHARGING, CONF_LAST_CHARGE, CONF_TRIP_DISTANCE, CONF_FUEL_CONSUMPTION, CONF_OUTSIDE_TEMPERATURE):
                     updated_options[key] = user_input.get(key)
 
                 self.hass.config_entries.async_update_entry(
@@ -6616,6 +6639,15 @@ class FordTriplogOptionsFlow(OptionsFlow):
                             selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
                         ),
                         vol.Optional(CONF_LAST_CHARGE): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                        ),
+                        vol.Optional(CONF_TRIP_DISTANCE): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                        ),
+                        vol.Optional(CONF_FUEL_CONSUMPTION): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                        ),
+                        vol.Optional(CONF_OUTSIDE_TEMPERATURE): selector.EntitySelector(
                             selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
                         ),
                     }
@@ -9283,8 +9315,8 @@ class FordTriplogOptionsFlow(OptionsFlow):
 
     async def _async_default_currency(self) -> str:
         settings = await self._currency_store().async_load() or {}
-        currency = settings.get(CONF_DEFAULT_CURRENCY) or self.hass.config.currency
-        return currency if is_currency_code(currency) else "CHF"
+        currency = settings.get(CONF_DEFAULT_CURRENCY) or "RON"
+        return currency if is_currency_code(currency) else "RON"
 
     @staticmethod
     def _currency_selector(current: str) -> selector.SelectSelector:
@@ -10996,6 +11028,18 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 vol.Optional(CONF_SMART_TRIP): bool,
 
                 vol.Optional(CONF_SMART_TRIP_TIMEOUT): int,
+                vol.Optional(
+                    CONF_ELECTRICITY_PRICE,
+                    default=self._options.get(CONF_ELECTRICITY_PRICE),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(
+                    CONF_FUEL_PRICE,
+                    default=self._options.get(CONF_FUEL_PRICE),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
+                ),
 
                 vol.Optional(
                     CONF_CHARGING_SITE_COUNTRY,
@@ -11067,6 +11111,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                             "EUR",
                             "GBP",
                             "USD",
+                            "RON",
                         ],
                         custom_value=True,
                         mode=selector.SelectSelectorMode.DROPDOWN,
