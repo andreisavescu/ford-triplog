@@ -6487,6 +6487,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
             step_id="settings",
             menu_options=[
                 "general_settings",
+                "trip_values_rebuild",
                 "home_tariff_settings",
                 "vehicle_settings",
                 "vehicle_sensors",
@@ -6501,6 +6502,50 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 "vehicle_id": str(vehicle_id),
             },
         )
+
+    async def async_step_trip_values_rebuild(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Explicitly rebuild archived trip calculations using current settings."""
+        context_config = self._get_context_config()
+        if user_input is not None:
+            if user_input.get("confirm", False):
+                runtime_data = self._get_context_runtime_data()
+                history = runtime_data.get("history")
+                if history is None:
+                    raise HomeAssistantError("Trip history is not initialized")
+                updated = await history.rebuild_trip_values(
+                    battery_capacity_kwh=float(
+                        context_config.get(CONF_BATTERY_CAPACITY)
+                        or DEFAULT_BATTERY_CAPACITY_KWH
+                    ),
+                    electricity_price_per_kwh=optional_float(
+                        context_config.get(CONF_ELECTRICITY_PRICE)
+                    ),
+                    fuel_price_per_litre=optional_float(
+                        context_config.get(CONF_FUEL_PRICE)
+                    ),
+                    currency="RON",
+                )
+                from homeassistant.components import persistent_notification
+                persistent_notification.async_create(
+                    self.hass,
+                    f"Rebuilt energy, consumption and costs for {updated} archived trips.",
+                    title="Ford Triplog historical trip rebuild",
+                    notification_id="ford_triplog_trip_values_rebuild",
+                )
+            return await self.async_step_settings()
+
+        return self.async_show_form(
+            step_id="trip_values_rebuild",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("confirm", default=False): selector.BooleanSelector(),
+                }
+            ),
+        )
+
 
     async def async_step_vehicle_settings(
         self,
