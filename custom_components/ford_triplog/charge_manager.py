@@ -518,7 +518,7 @@ class FordTriplogChargeManager:
         normalized_cost_source = str(
             cost_source or "manual"
         ).strip().lower()
-        if normalized_cost_source not in {"manual", "ocr"}:
+        if normalized_cost_source not in {"manual", "ocr", "configured_price"}:
             raise ValueError(
                 f"Unsupported charging cost source: {normalized_cost_source}"
             )
