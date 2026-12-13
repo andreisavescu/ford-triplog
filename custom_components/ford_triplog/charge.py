@@ -27,6 +27,8 @@ class Charge:
 
         self.start_time: str | None = None
         self.end_time: str | None = None
+        self.completion_odometer_km: float | None = None
+        self.outside_temperature_c: float | None = None
 
         # Locally detected timestamps are retained even when Ford Last Charge
         # later supplies the canonical session timestamps.
@@ -283,6 +285,7 @@ class Charge:
             "ocr",
             "home_tariff",
             "work_tariff",
+            "configured_price",
         }:
             self.cost_source = "none"
 
@@ -420,6 +423,8 @@ class Charge:
             "created": self.created,
             "start_time": self.start_time,
             "end_time": self.end_time,
+            "completion_odometer_km": self.completion_odometer_km,
+            "outside_temperature_c": self.outside_temperature_c,
             "detected_start_time": self.detected_start_time,
             "detected_end_time": self.detected_end_time,
             "start_soc": self.start_soc,
@@ -547,6 +552,8 @@ class Charge:
 
         charge.start_time = data.get("start_time")
         charge.end_time = data.get("end_time")
+        charge.completion_odometer_km = optional_float(data.get("completion_odometer_km"))
+        charge.outside_temperature_c = optional_float(data.get("outside_temperature_c"))
         charge.detected_start_time = data.get(
             "detected_start_time",
             charge.start_time,

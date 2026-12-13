@@ -18,8 +18,8 @@ from typing import Final
 DOMAIN: Final = "ford_triplog"
 NAME: Final = "Ford Triplog"
 GENERATOR: Final = "Ford Triplog"
-VERSION: Final = "2.8.0"
-BUILD: Final = "28011"
+VERSION: Final = "2.9.0"
+BUILD: Final = "29001"
 
 # Test-only energy meter, fed by the TEST Dynamic simulation service.
 SIGNAL_DYNAMIC_TEST_ENERGY_UPDATED: Final = "ford_triplog_dynamic_test_energy_updated"
@@ -74,6 +74,11 @@ CONF_ODOMETER: Final = "odometer"
 CONF_TRACKER: Final = "tracker"
 CONF_SOC: Final = "soc"
 CONF_CHARGING: Final = "charging"
+CONF_TRIP_DISTANCE: Final = "trip_distance"
+CONF_FUEL_CONSUMPTION: Final = "fuel_consumption"
+CONF_OUTSIDE_TEMPERATURE: Final = "outside_temperature"
+CONF_ELECTRICITY_PRICE: Final = "electricity_price_per_kwh"
+CONF_FUEL_PRICE: Final = "fuel_price_per_litre"
 # Runtime-only optional plug-state source. It is auto-detected from the
 # selected Ford vehicle device and is intentionally not exposed in the
 # config flow.

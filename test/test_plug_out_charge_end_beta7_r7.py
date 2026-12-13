@@ -54,6 +54,7 @@ sandbox = {
     "optional_float": lambda v: float(v) if v is not None else None,
     "timedelta": timedelta,
     "_LOGGER": logging.getLogger("ford_triplog_r7_tests"),
+    "persistent_notification": SimpleNamespace(async_create=Mock()),
 }
 namespace = dict(sandbox)
 module = ast.Module(
@@ -72,6 +73,8 @@ class FakeCharge:
         self.pause_duration_seconds = 0.0
         self.completion_time = completion.isoformat() if completion else None
         self.completion_soc = 80
+        self.completion_odometer_km = None
+        self.outside_temperature_c = None
         self.last_live_charging_soc = 80
         self.charging_type = "AC_BASIC"
         self.charging_site_id = "test-site"
@@ -92,6 +95,8 @@ class FakeCharge:
             "end_time": self.end_time,
             "detected_end_time": self.detected_end_time,
             "completion_time": self.completion_time,
+            "completion_odometer_km": self.completion_odometer_km,
+            "outside_temperature_c": self.outside_temperature_c,
         }
 
 
@@ -99,6 +104,7 @@ def fake_coordinator(*, plug_entity="sensor.fordpass_example_elvehplug",
                      completion=COMPLETED):
     c = MethodsUnderTest()
     c._charge_lock = asyncio.Lock()
+    c.hass = object()
     c.current_charge = FakeCharge(completion)
     c.plug_entity = plug_entity
     c.last_charge_entity = "sensor.fordpass_example_energytransferlogentry"
@@ -108,6 +114,7 @@ def fake_coordinator(*, plug_entity="sensor.fordpass_example_elvehplug",
     c._read_vehicle_state = Mock(return_value={
         "charging": "NOT_PLUGGED_IN", "charging_soc": 80, "soc": 80,
         "latitude": 47.1, "longitude": 8.9,
+        "odometer": 64211.0, "outside_temperature_c": 8.5,
     })
     c._capture_charging_completion_snapshot = Mock(return_value=False)
     c._finish_external_meter = Mock()
@@ -147,7 +154,12 @@ class PlugOutTimestampTests(IsolatedAsyncioTestCase):
         self.assertEqual(charge.end_time, END.isoformat())
         self.assertEqual(charge.detected_end_time, END.isoformat())
         self.assertEqual(charge.completion_time, COMPLETED.isoformat())
-        c.storage.save_current_charge.assert_awaited_once()
+        # The completion snapshot is persisted immediately, then the
+        # finalized local session is persisted again after stable-state checks.
+        self.assertEqual(c.storage.save_current_charge.await_count, 2)
+        immediate = c.storage.save_current_charge.await_args_list[0].args[0]
+        self.assertEqual(immediate["completion_odometer_km"], 64211.0)
+        self.assertEqual(immediate["outside_temperature_c"], 8.5)
         self.assertEqual(
             c.storage.save_current_charge.await_args.args[0]["end_time"],
             END.isoformat(),

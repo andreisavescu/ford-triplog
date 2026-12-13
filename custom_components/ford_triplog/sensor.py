@@ -855,6 +855,49 @@ class FordTriplogCostOverviewTCOSensor(SensorEntity):
         stored_currencies = await database.load_vehicle_tco_currencies(vid)
         costs_by_month={str(row['month']):row for row in cost_rows}
 
+        # Fuel is a driving cost, not a charging cost. Read only the trip-level
+        # fuel_cost field so electricity is not counted twice (charging costs
+        # already come from the charging statistics sensor).
+        fuel_monthly: dict[str, float] = {}
+        fuel_yearly: dict[str, float] = {}
+        trips = await database.load_all_trips()
+        for trip in trips:
+            if not trip.get("include_in_statistics", True):
+                continue
+            start_time = trip.get("start_time")
+            if not start_time:
+                continue
+            try:
+                parsed = datetime.fromisoformat(
+                    str(start_time).replace("Z", "+00:00")
+                )
+                local_start = dt_util.as_local(parsed)
+            except (TypeError, ValueError):
+                continue
+
+            fuel_cost_value = trip.get("fuel_cost")
+            try:
+                fuel_cost = float(fuel_cost_value)
+            except (TypeError, ValueError):
+                # Support archived records that already contain the raw fuel
+                # rate and price but have not yet been through the rebuild.
+                try:
+                    fuel_rate = float(trip.get("fuel_consumption_l_100km"))
+                    distance = float(trip.get("distance_km"))
+                    fuel_price = float(trip.get("fuel_price_per_litre"))
+                    fuel_cost = fuel_rate * distance / 100.0 * fuel_price
+                except (TypeError, ValueError):
+                    fuel_cost = 0.0
+            if fuel_cost <= 0:
+                continue
+            month_key = local_start.strftime("%Y-%m")
+            year_key = local_start.strftime("%Y")
+            fuel_monthly[month_key] = fuel_monthly.get(month_key, 0.0) + fuel_cost
+            fuel_yearly[year_key] = fuel_yearly.get(year_key, 0.0) + fuel_cost
+            trip_currency = str(trip.get("currency") or "RON").strip().upper()
+            if trip_currency:
+                stored_currencies.add(_tco_currency(trip_currency))
+
         registry=er.async_get(self.hass)
         charging_monthly={}; charging_yearly={}
         eid=registry.async_get_entity_id('sensor',DOMAIN,'ford_triplog_charging_monthly_statistics')
@@ -883,7 +926,7 @@ class FordTriplogCostOverviewTCOSensor(SensorEntity):
                 if st.attributes.get('month'):
                     distance_monthly[str(st.attributes['month'])]=float(st.attributes.get('distance_month_km') or st.state or 0)
 
-        def serialize(row,charging,distance):
+        def serialize(row,charging,distance,fuel):
             financing=float((row or {}).get('financing') or 0)
             insurance=float((row or {}).get('insurance') or 0)
             road_tax=float((row or {}).get('road_tax') or 0)
@@ -891,13 +934,14 @@ class FordTriplogCostOverviewTCOSensor(SensorEntity):
             toll=float((row or {}).get('tolls_vignettes') or 0)
             other=float((row or {}).get('other_costs') or 0)
             fixed=financing+insurance+road_tax
-            variable=maintenance+toll+other+charging
+            variable=maintenance+toll+other+charging+fuel
             total=fixed+variable
             return {
                 'financing':round(financing,2),'insurance':round(insurance,2),'road_tax':round(road_tax,2),
                 'fixed_costs':round(fixed,2),'maintenance_repairs':round(maintenance,2),
                 'tolls_vignettes':round(toll,2),'other_costs':round(other,2),
-                'charging':round(charging,2),'variable_costs':round(variable,2),
+                'charging':round(charging,2),'fuel':round(fuel,2),
+                'variable_costs':round(variable,2),
                 'total_costs':round(total,2),'distance_km':round(distance,1),
                 'fixed_cost_per_km':round(fixed/distance,4) if distance>0 else None,
                 'total_cost_per_km':round(total/distance,4) if distance>0 else None,
@@ -906,7 +950,7 @@ class FordTriplogCostOverviewTCOSensor(SensorEntity):
         month_keys=[self._month_key_offset(now,o) for o in range(-11,1)]
         monthly=[]
         for key in month_keys:
-            monthly.append({'month':key,**serialize(costs_by_month.get(key),charging_monthly.get(key,0.0),distance_monthly.get(key,0.0))})
+            monthly.append({'month':key,**serialize(costs_by_month.get(key),charging_monthly.get(key,0.0),distance_monthly.get(key,0.0),fuel_monthly.get(key,0.0))})
 
         # Annual values are sums of the canonical monthly view rows. This keeps
         # current-month, 12-month and yearly TCO on exactly the same cost basis.
@@ -917,11 +961,11 @@ class FordTriplogCostOverviewTCOSensor(SensorEntity):
             bucket=by_year.setdefault(year,{'financing':0.0,'insurance':0.0,'road_tax':0.0,'maintenance_repairs':0.0,'tolls_vignettes':0.0,'other_costs':0.0})
             for key in bucket: bucket[key]+=float(row.get(key) or 0)
 
-        years=sorted(set(by_year)|set(charging_yearly)|set(distance_yearly),reverse=True)
+        years=sorted(set(by_year)|set(charging_yearly)|set(distance_yearly)|set(fuel_yearly),reverse=True)
         yearly=[]
         for year in years:
             if int(year)>=now.year: continue
-            yearly.append({'year':year,**serialize(by_year.get(year),charging_yearly.get(year,0.0),distance_yearly.get(year,0.0))})
+            yearly.append({'year':year,**serialize(by_year.get(year),charging_yearly.get(year,0.0),distance_yearly.get(year,0.0),fuel_yearly.get(year,0.0))})
 
         current=monthly[-1]
         # Never label an arithmetic sum of different currencies as CHF or EUR.

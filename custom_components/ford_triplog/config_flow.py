@@ -112,6 +112,11 @@ from .services import (
 
 from .const import (
     CONF_CHARGING,
+    CONF_TRIP_DISTANCE,
+    CONF_FUEL_CONSUMPTION,
+    CONF_OUTSIDE_TEMPERATURE,
+    CONF_ELECTRICITY_PRICE,
+    CONF_FUEL_PRICE,
     CONF_IGNITION,
     CONF_LAST_CHARGE,
     CONF_ODOMETER,
@@ -555,7 +560,7 @@ class FordTriplogConfigFlow(
             if _contains_ford_triplog_input(
                 self.hass,
                 user_input,
-                (CONF_IGNITION, CONF_ODOMETER, CONF_TRACKER, CONF_SOC, CONF_CHARGING),
+                (CONF_IGNITION, CONF_ODOMETER, CONF_TRACKER, CONF_SOC, CONF_CHARGING, CONF_TRIP_DISTANCE, CONF_FUEL_CONSUMPTION, CONF_OUTSIDE_TEMPERATURE),
             ):
                 errors["base"] = "ford_triplog_entity_not_allowed"
             else:
@@ -833,6 +838,21 @@ class FordTriplogConfigFlow(
                 ),
                 vol.Optional(CONF_CHARGING): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_TRIP_DISTANCE): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_FUEL_CONSUMPTION): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_OUTSIDE_TEMPERATURE): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                ),
+                vol.Optional(CONF_ELECTRICITY_PRICE): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(CONF_FUEL_PRICE): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
                 ),
                 vol.Required(CONF_SMART_TRIP, default=True): selector.BooleanSelector(),
                 vol.Required(CONF_SMART_TRIP_TIMEOUT, default=300): selector.NumberSelector(
@@ -1741,6 +1761,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
         if not self._selected_charge_id:
             return await self.async_step_charge_selection()
 
+        context_config = self._get_context_config()
         manager = self._get_charge_manager()
         charge_text = await self._async_get_charge_translations()
         charge = await manager.async_get_charge(
@@ -1786,7 +1807,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     )
                     unchanged = (
                         str(user_input[CONF_CHARGE_CURRENCY]).upper()
-                        == str(charge.currency or "CHF").upper()
+                        == str(charge.currency or "RON").upper()
                     )
                     for field, attr in cost_fields:
                         if field not in user_input:
@@ -1801,17 +1822,50 @@ class FordTriplogOptionsFlow(OptionsFlow):
                             self._selected_charge_id
                         )
                     else:
+                        billed_energy_input = user_input.get(
+                            CONF_CHARGE_ENERGY_BILLED_KWH
+                        )
+                        energy_cost_input = user_input.get(
+                            CONF_CHARGE_ENERGY_COST
+                        )
+                        configured_electricity_price = context_config.get(
+                            CONF_ELECTRICITY_PRICE
+                        )
+                        configured_price_applied = False
+                        try:
+                            billed_energy_value = float(billed_energy_input)
+                            configured_price_value = float(
+                                configured_electricity_price
+                            )
+                        except (TypeError, ValueError):
+                            billed_energy_value = 0.0
+                            configured_price_value = 0.0
+                        try:
+                            entered_energy_cost = float(energy_cost_input or 0)
+                        except (TypeError, ValueError):
+                            entered_energy_cost = 0.0
+                        if (
+                            billed_energy_value > 0
+                            and configured_price_value > 0
+                            and entered_energy_cost <= 0
+                        ):
+                            energy_cost_input = (
+                                billed_energy_value * configured_price_value
+                            )
+                            configured_price_applied = True
+
                         result = await manager.async_set_cost(
                             self._selected_charge_id,
-                            currency=user_input[
+                            currency="RON" if configured_price_applied else user_input[
                                 CONF_CHARGE_CURRENCY
                             ],
                             cost_total=None,
-                            energy_billed_kwh=user_input.get(
-                                CONF_CHARGE_ENERGY_BILLED_KWH
-                            ),
-                            energy_cost=user_input.get(
-                                CONF_CHARGE_ENERGY_COST
+                            energy_billed_kwh=billed_energy_input,
+                            energy_cost=energy_cost_input,
+                            cost_source=(
+                                "configured_price"
+                                if configured_price_applied
+                                else "manual"
                             ),
                             session_fee=user_input.get(
                                 CONF_CHARGE_SESSION_FEE
@@ -1898,7 +1952,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     }
                     return await self.async_step_charge_cost_result()
 
-        default_currency = str(charge.currency or "CHF").upper()
+        default_currency = str(charge.currency or "RON").upper()
         default_energy_billed = (
             float(charge.energy_billed_kwh)
             if getattr(charge, "energy_billed_kwh", None) is not None
@@ -2009,6 +2063,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                                 "EUR",
                                 "GBP",
                                 "USD",
+                                "RON",
                             ],
                             custom_value=True,
                             mode=selector.SelectSelectorMode.DROPDOWN,
@@ -2045,6 +2100,14 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     charge.start_time
                 ),
                 "location": await self._charge_location(charge),
+                "odometer": self._format_optional_number(
+                    charge.completion_odometer_km,
+                    1,
+                ),
+                "outside_temperature": self._format_optional_number(
+                    charge.outside_temperature_c,
+                    1,
+                ),
                 "energy_kwh": self._format_optional_number(
                     charge.energy_added_kwh,
                     2,
@@ -3816,7 +3879,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                         "note": user_input.get(CONF_PAUSE_NOTE, ""),
                         "location": user_input.get(CONF_PAUSE_LOCATION, ""),
                         "cost_total": user_input.get(CONF_PAUSE_COST_TOTAL),
-                        "currency": user_input.get(CONF_PAUSE_CURRENCY, "CHF"),
+                        "currency": user_input.get(CONF_PAUSE_CURRENCY, "RON"),
                     }
                 )
 
@@ -3878,10 +3941,10 @@ class FordTriplogOptionsFlow(OptionsFlow):
             ),
             vol.Optional(
                 CONF_PAUSE_CURRENCY,
-                default=str(override.get("currency") or "CHF"),
+                default=str(override.get("currency") or "RON"),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=["CHF", "EUR", "GBP", "USD"],
+                    options=["CHF", "EUR", "GBP", "USD", "RON"],
                     custom_value=True,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
@@ -6467,6 +6530,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
             step_id="settings",
             menu_options=[
                 "general_settings",
+                "trip_values_rebuild",
                 "home_tariff_settings",
                 "vehicle_settings",
                 "vehicle_sensors",
@@ -6481,6 +6545,77 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 "vehicle_id": str(vehicle_id),
             },
         )
+
+    async def async_step_trip_values_rebuild(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Explicitly rebuild archived trip calculations using current settings."""
+        context_config = self._get_context_config()
+        if user_input is not None:
+            if user_input.get("confirm", False):
+                runtime_data = self._get_context_runtime_data()
+                history = runtime_data.get("history")
+                if history is None:
+                    raise HomeAssistantError("Trip history is not initialized")
+                updated_trips, updated_charges = await history.rebuild_trip_values(
+                    battery_capacity_kwh=float(
+                        context_config.get(CONF_BATTERY_CAPACITY)
+                        or DEFAULT_BATTERY_CAPACITY_KWH
+                    ),
+                    electricity_price_per_kwh=context_config.get(CONF_ELECTRICITY_PRICE),
+                    fuel_price_per_litre=context_config.get(CONF_FUEL_PRICE),
+                    currency="RON",
+                )
+                # Rebuild Journey aggregates over the full archived trip range
+                # so decimal distances and recalculated energy/cost values flow
+                # through to Journey totals as well.
+                trips = await history.get_all_trips()
+                journey_rebuilder = getattr(
+                    runtime_data.get("coordinator"),
+                    "journey_rebuilder",
+                    None,
+                )
+                if trips and journey_rebuilder is not None:
+                    trip_dates = []
+                    for trip in trips:
+                        parsed = dt_util.parse_datetime(
+                            str(trip.get("start_time") or "")
+                        )
+                        if parsed is not None:
+                            trip_dates.append(dt_util.as_local(parsed).date())
+                    if trip_dates:
+                        try:
+                            await journey_rebuilder.async_rebuild_journeys(
+                                start_date=min(trip_dates),
+                                end_date=max(trip_dates),
+                            )
+                        except Exception:  # noqa: BLE001
+                            _LOGGER.exception(
+                                "Journey rebuild failed after historical trip recalculation"
+                            )
+                from homeassistant.components import persistent_notification
+                persistent_notification.async_create(
+                    self.hass,
+                    (
+                        f"Rebuilt energy, consumption and costs for "
+                        f"{updated_trips} archived trips and "
+                        f"{updated_charges} charging sessions."
+                    ),
+                    title="Ford Triplog historical trip rebuild",
+                    notification_id="ford_triplog_trip_values_rebuild",
+                )
+            return await self.async_step_settings()
+
+        return self.async_show_form(
+            step_id="trip_values_rebuild",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("confirm", default=False): selector.BooleanSelector(),
+                }
+            ),
+        )
+
 
     async def async_step_vehicle_settings(
         self,
@@ -6570,6 +6705,9 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     CONF_SOC,
                     CONF_CHARGING,
                     CONF_LAST_CHARGE,
+                    CONF_TRIP_DISTANCE,
+                    CONF_FUEL_CONSUMPTION,
+                    CONF_OUTSIDE_TEMPERATURE,
                 ),
             ):
                 errors["base"] = "ford_triplog_entity_not_allowed"
@@ -6580,7 +6718,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 # Optional vehicle sources must explicitly override values from
                 # config_entry.data as well. Storing None makes it possible to
                 # disable a source that was selected during initial setup.
-                for key in (CONF_SOC, CONF_CHARGING, CONF_LAST_CHARGE):
+                for key in (CONF_SOC, CONF_CHARGING, CONF_LAST_CHARGE, CONF_TRIP_DISTANCE, CONF_FUEL_CONSUMPTION, CONF_OUTSIDE_TEMPERATURE):
                     updated_options[key] = user_input.get(key)
 
                 self.hass.config_entries.async_update_entry(
@@ -6616,6 +6754,15 @@ class FordTriplogOptionsFlow(OptionsFlow):
                             selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
                         ),
                         vol.Optional(CONF_LAST_CHARGE): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                        ),
+                        vol.Optional(CONF_TRIP_DISTANCE): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                        ),
+                        vol.Optional(CONF_FUEL_CONSUMPTION): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
+                        ),
+                        vol.Optional(CONF_OUTSIDE_TEMPERATURE): selector.EntitySelector(
                             selector.EntitySelectorConfig(domain="sensor", exclude_entities=blocked_sensors)
                         ),
                     }
@@ -8067,7 +8214,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
         Existing records and explicitly recognized document currencies are never
         rewritten when Home Assistant's configured currency changes.
         """
-        return str(self.hass.config.currency or "CHF").strip().upper() or "CHF"
+        return str(self.hass.config.currency or "RON").strip().upper() or "RON"
 
     async def async_step_financing_add_leasing(
         self, user_input: dict[str, Any] | None = None
@@ -9283,8 +9430,8 @@ class FordTriplogOptionsFlow(OptionsFlow):
 
     async def _async_default_currency(self) -> str:
         settings = await self._currency_store().async_load() or {}
-        currency = settings.get(CONF_DEFAULT_CURRENCY) or self.hass.config.currency
-        return currency if is_currency_code(currency) else "CHF"
+        currency = settings.get(CONF_DEFAULT_CURRENCY) or "RON"
+        return currency if is_currency_code(currency) else "RON"
 
     @staticmethod
     def _currency_selector(current: str) -> selector.SelectSelector:
@@ -10996,12 +11143,24 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 vol.Optional(CONF_SMART_TRIP): bool,
 
                 vol.Optional(CONF_SMART_TRIP_TIMEOUT): int,
+                vol.Optional(
+                    CONF_ELECTRICITY_PRICE,
+                    default=self._options.get(CONF_ELECTRICITY_PRICE),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(
+                    CONF_FUEL_PRICE,
+                    default=self._options.get(CONF_FUEL_PRICE),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=100, step=0.001, mode=selector.NumberSelectorMode.BOX)
+                ),
 
                 vol.Optional(
                     CONF_CHARGING_SITE_COUNTRY,
                     default=self._options.get(
                         CONF_CHARGING_SITE_COUNTRY,
-                        "CH",
+                        "RO",
                     ),
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
@@ -11058,7 +11217,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     CONF_HOME_TARIFF_CURRENCY,
                     default=self._options.get(
                         CONF_HOME_TARIFF_CURRENCY,
-                        "CHF",
+                        "RON",
                     ),
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
@@ -11067,6 +11226,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                             "EUR",
                             "GBP",
                             "USD",
+                            "RON",
                         ],
                         custom_value=True,
                         mode=selector.SelectSelectorMode.DROPDOWN,

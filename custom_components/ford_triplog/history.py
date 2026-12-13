@@ -413,6 +413,191 @@ class FordTriplogHistory:
             "top_trip": top_trip,
         }
 
+    async def rebuild_trip_values(
+        self,
+        *,
+        battery_capacity_kwh: float,
+        electricity_price_per_kwh: float | None = None,
+        fuel_price_per_litre: float | None = None,
+        currency: str = "RON",
+    ) -> tuple[int, int]:
+        """Explicitly rebuild archived trip energy, consumption and costs."""
+        capacity = float(battery_capacity_kwh)
+        if capacity <= 0:
+            raise ValueError("Battery capacity must be greater than zero")
+        try:
+            electricity_price = (
+                float(electricity_price_per_kwh)
+                if electricity_price_per_kwh is not None
+                else None
+            )
+        except (TypeError, ValueError):
+            electricity_price = None
+        try:
+            fuel_price = (
+                float(fuel_price_per_litre)
+                if fuel_price_per_litre is not None
+                else None
+            )
+        except (TypeError, ValueError):
+            fuel_price = None
+
+        trips = await self.get_all_trips()
+        updated = 0
+        latest_trip = None
+        latest_key = ""
+
+        for original in trips:
+            if not isinstance(original, dict):
+                continue
+            trip = dict(original)
+            try:
+                start_soc = float(trip.get("start_soc"))
+                end_soc = float(trip.get("end_soc"))
+            except (TypeError, ValueError):
+                capacity_recalculated = False
+                try:
+                    energy = float(trip.get("energy_used_kwh"))
+                except (TypeError, ValueError):
+                    energy = None
+                soc_used = trip.get("soc_used")
+                soc_recovered = trip.get("soc_recovered")
+                regenerated = trip.get("regenerated_energy_kwh")
+            else:
+                capacity_recalculated = True
+                energy = (start_soc - end_soc) * capacity / 100.0
+                soc_used = start_soc - end_soc
+                soc_recovered = max(end_soc - start_soc, 0.0)
+                regenerated = soc_recovered * capacity / 100.0
+
+            try:
+                distance = float(trip.get("distance_km"))
+            except (TypeError, ValueError):
+                distance = None
+
+            trip["battery_capacity_kwh"] = (
+                capacity
+                if capacity_recalculated
+                else trip.get("battery_capacity_kwh", capacity)
+            )
+            trip["energy_used_kwh"] = energy
+            trip["soc_used"] = soc_used
+            trip["soc_recovered"] = soc_recovered
+            trip["regenerated_energy_kwh"] = regenerated
+            if energy is not None and distance is not None and distance > 0:
+                trip["consumption_kwh_100km"] = energy / distance * 100.0
+
+            try:
+                fuel_rate = float(trip.get("fuel_consumption_l_100km"))
+            except (TypeError, ValueError):
+                fuel_rate = None
+            fuel_used = (
+                fuel_rate * distance / 100.0
+                if fuel_rate is not None and distance is not None and distance >= 0
+                else trip.get("fuel_used_litres")
+            )
+            trip["fuel_used_litres"] = fuel_used
+            trip["electricity_price_per_kwh"] = (
+                electricity_price
+                if electricity_price is not None
+                else trip.get("electricity_price_per_kwh")
+            )
+            trip["fuel_price_per_litre"] = (
+                fuel_price
+                if fuel_price is not None
+                else trip.get("fuel_price_per_litre")
+            )
+            electric_cost = (
+                energy * electricity_price
+                if energy is not None and electricity_price is not None
+                else trip.get("electric_cost")
+            )
+            fuel_cost = (
+                fuel_used * fuel_price
+                if fuel_used is not None and fuel_price is not None
+                else trip.get("fuel_cost")
+            )
+            trip["electric_cost"] = electric_cost
+            trip["fuel_cost"] = fuel_cost
+            cost_parts = [
+                value for value in (trip["electric_cost"], trip["fuel_cost"])
+                if value is not None
+            ]
+            trip["cost_total"] = sum(cost_parts) if cost_parts else None
+            if (
+                electricity_price is not None
+                or fuel_price is not None
+                or not trip.get("currency")
+            ):
+                trip["currency"] = currency
+
+            if await self.storage.save_trip(trip):
+                updated += 1
+                sort_key = str(trip.get("end_time") or trip.get("start_time") or "")
+                if sort_key >= latest_key:
+                    latest_key = sort_key
+                    latest_trip = trip
+
+        if latest_trip is not None:
+            await self.storage.save_last_trip(latest_trip)
+
+        # Charging records keep wall energy separate from trip battery energy.
+        # Only apply the configured fallback price to records without a manual,
+        # receipt, dynamic-meter or tariff-derived cost.
+        updated_charges = 0
+        latest_charge = None
+        latest_charge_key = ""
+        if electricity_price is not None:
+            charges = await self.get_all_charges()
+            for original in charges:
+                if not isinstance(original, dict):
+                    continue
+                charge = dict(original)
+                cost_source = str(charge.get("cost_source") or "none").lower()
+                if cost_source not in {"none", "configured_price"}:
+                    continue
+                try:
+                    billed_energy = float(charge.get("energy_billed_kwh"))
+                except (TypeError, ValueError):
+                    continue
+                if billed_energy <= 0:
+                    continue
+
+                energy_cost = billed_energy * electricity_price
+                charge["energy_cost"] = energy_cost
+                charge["energy_price_per_kwh"] = electricity_price
+                charge["currency"] = currency
+                charge["cost_source"] = "configured_price"
+                fee_total = sum(
+                    float(charge.get(field) or 0.0)
+                    for field in (
+                        "session_fee", "time_fee", "blocking_fee",
+                        "parking_fee", "other_cost",
+                    )
+                )
+                total_cost = energy_cost + fee_total
+                charge["cost_total"] = total_cost
+                charge["effective_price_per_kwh"] = total_cost / billed_energy
+                charge["price_per_kwh"] = charge["effective_price_per_kwh"]
+                if await self.storage.save_charge(charge):
+                    updated_charges += 1
+                    sort_key = str(charge.get("end_time") or charge.get("start_time") or "")
+                    if sort_key >= latest_charge_key:
+                        latest_charge_key = sort_key
+                        latest_charge = charge
+
+        if latest_charge is not None:
+            await self.storage.save_last_charge(latest_charge)
+
+        self.battery_capacity_kwh = capacity
+        await self.refresh_statistics()
+        _LOGGER.info(
+            "Historical rebuild completed: trips=%d charges=%d",
+            updated,
+            updated_charges,
+        )
+        return updated, updated_charges
+
     async def refresh_statistics(self):
         """Recalculate and persist statistics, then clear sensor cache."""
         statistics = await self.get_statistics()
