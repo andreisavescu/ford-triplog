@@ -41,7 +41,12 @@
           "charging": "Charging status sensor (available for FordPass electric vehicles only)",
           "smart_trip": "Enable Smart Trip",
           "smart_trip_timeout": "Smart Trip timeout (seconds)",
-          "standalone_test_vehicle": "Create test vehicle (no sensors)"
+          "standalone_test_vehicle": "Create test vehicle (no sensors)",
+          "trip_distance": "FordPass trip distance (decimal km)",
+          "fuel_consumption": "FordPass fuel consumption (L/100 km)",
+          "outside_temperature": "FordPass outside temperature",
+          "electricity_price_per_kwh": "Electricity price (RON/kWh)",
+          "fuel_price_per_litre": "Fuel price (RON/litre)"
         },
         "data_description": {
           "smart_trip": "Pauses short stops and combines them into one trip.",
@@ -737,7 +742,9 @@
           "home_tariff_enabled": "Automatic home charging costs",
           "home_tariff_summer_price": "Summer tariff (April 1 to September 30)",
           "home_tariff_winter_price": "Winter tariff (October 1 to March 31)",
-          "home_tariff_currency": "Home tariff currency"
+          "home_tariff_currency": "Home tariff currency",
+          "electricity_price_per_kwh": "Electricity price (RON/kWh)",
+          "fuel_price_per_litre": "Fuel price (RON/litre)"
         },
         "data_description": {
           "storage_read_backend": "Storage backend used to read Ford Triplog data.",
@@ -751,7 +758,9 @@
           "home_tariff_enabled": "Automatically calculates charging costs for charging sessions at the journey base.",
           "home_tariff_summer_price": "Price per kWh for charging sessions from April 1 through September 30.",
           "home_tariff_winter_price": "Price per kWh for charging sessions from October 1 through March 31.",
-          "home_tariff_currency": "Currency used for automatically calculated home charging costs."
+          "home_tariff_currency": "Currency used for automatically calculated home charging costs.",
+          "electricity_price_per_kwh": "Price used to calculate historical and new trip electricity costs. Rebuild historical costs after changing it.",
+          "fuel_price_per_litre": "Price used with FordPass fuel consumption (L/100 km) and decimal trip distance to calculate fuel cost."
         }
       },
       "vehicle_sensors": {
@@ -763,7 +772,10 @@
           "tracker": "Vehicle tracker",
           "soc": "State of charge (SOC)",
           "charging": "Charging status",
-          "last_charge": "Last charging session / Last Charge"
+          "last_charge": "Last charging session / Last Charge",
+          "trip_distance": "FordPass trip distance (decimal km)",
+          "fuel_consumption": "FordPass fuel consumption (L/100 km)",
+          "outside_temperature": "FordPass outside temperature"
         },
         "data_description": {
           "ignition": "Sensor providing the ignition or driving state.",
@@ -771,7 +783,10 @@
           "tracker": "Device tracker providing the vehicle latitude and longitude.",
           "soc": "Optional sensor providing the current state of charge in percent.",
           "charging": "Optional sensor providing the current charging status.",
-          "last_charge": "Optional sensor containing data from the most recently completed charging session."
+          "last_charge": "Optional sensor containing data from the most recently completed charging session.",
+          "trip_distance": "Optional decimal distance for the completed ignition ON–OFF trip. When configured, this is the authoritative trip distance.",
+          "fuel_consumption": "Optional fuel consumption measurement in litres per 100 km.",
+          "outside_temperature": "Optional outside temperature measurement in degrees Celsius."
         }
       },
       "export": {
