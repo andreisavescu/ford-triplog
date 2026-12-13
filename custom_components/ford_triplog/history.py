@@ -420,7 +420,7 @@ class FordTriplogHistory:
         electricity_price_per_kwh: float | None = None,
         fuel_price_per_litre: float | None = None,
         currency: str = "RON",
-    ) -> int:
+    ) -> tuple[int, int]:
         """Explicitly rebuild archived trip energy, consumption and costs."""
         capacity = float(battery_capacity_kwh)
         if capacity <= 0:
@@ -590,7 +590,7 @@ class FordTriplogHistory:
             updated,
             updated_charges,
         )
-        return updated
+        return updated, updated_charges
 
     async def refresh_statistics(self):
         """Recalculate and persist statistics, then clear sensor cache."""
