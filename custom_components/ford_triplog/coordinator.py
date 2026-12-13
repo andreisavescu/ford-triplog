@@ -3381,6 +3381,10 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
 
             self.current_trip = self.trip_pause_data
             self.trip_pause_data = None
+            persistent_notification.async_dismiss(
+                self.hass,
+                f"ford_triplog_trip_end_{self.current_trip.trip_id}",
+            )
             self.trip_pause_time = None
             self.trip_end_time = None
             self.trip_end_state = None
@@ -5050,6 +5054,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 route_points=recent_route_points,
                 expected_end=self._normalized_datetime(end_state.get("end_time")),
             )
+            if not end_state.get("address"):
+                end_state["address"] = await self._get_address(end_state)
             _LOGGER.info(
                 "Park GPS checked after Smart Trip timeout: "
                 "new_vehicle_gps=%s route_point=%s saved_source=%s",
