@@ -1343,31 +1343,6 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 await self.storage.save_current_charge(
                     self.current_charge.to_dict()
                 )
-                if self.current_charge.completion_time is not None:
-                    charge = self.current_charge
-                    odometer = (
-                        f"{charge.completion_odometer_km:.1f} km"
-                        if charge.completion_odometer_km is not None
-                        else "unavailable"
-                    )
-                    temperature = (
-                        f"{charge.outside_temperature_c:.1f} °C"
-                        if charge.outside_temperature_c is not None
-                        else "unavailable"
-                    )
-                    persistent_notification.async_create(
-                        self.hass,
-                        (
-                            f"Odometer: {odometer}\\n"
-                            f"Outside temperature: {temperature}\\n\\n"
-                            "Please enter the charger energy consumed (kWh) "
-                            "in Ford Triplog → Charging sessions → Edit costs. "
-                            "This is stored separately from battery energy."
-                        ),
-                        title="Ford Triplog – Charging completed",
-                        notification_id=f"ford_triplog_charge_energy_{charge.charge_id}",
-                    )
-
         if (
             self.last_charge_entity
             and event_entity_id == self.last_charge_entity
@@ -4277,6 +4252,43 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 charge,
                 completion_state,
             )
+            # The physical charging session is now ending. Capture the
+            # odometer and temperature before any wait/geocoding, then prompt
+            # for the wall-meter energy reading.
+            if charge.completion_time is None:
+                charge.completion_time = dt_util.now().isoformat()
+            if charge.completion_odometer_km is None:
+                charge.completion_odometer_km = optional_float(
+                    completion_state.get("odometer")
+                )
+            if charge.outside_temperature_c is None:
+                charge.outside_temperature_c = optional_float(
+                    completion_state.get("outside_temperature_c")
+                )
+            odometer = (
+                f"{charge.completion_odometer_km:.1f} km"
+                if charge.completion_odometer_km is not None
+                else "unavailable"
+            )
+            temperature = (
+                f"{charge.outside_temperature_c:.1f} °C"
+                if charge.outside_temperature_c is not None
+                else "unavailable"
+            )
+            persistent_notification.async_create(
+                self.hass,
+                (
+                    f"Odometer: {odometer}\\n"
+                    f"Outside temperature: {temperature}\\n\\n"
+                    "Please enter the charger energy consumed (kWh) "
+                    "in Ford Triplog → Charging sessions → Edit costs. "
+                    "This is stored separately from battery energy."
+                ),
+                title="Ford Triplog – Charging completed",
+                notification_id=f"ford_triplog_charge_energy_{charge.charge_id}",
+            )
+            await self.storage.save_current_charge(charge.to_dict())
+
             # Freeze the HA grid meter when the charger actually finishes,
             # not when delayed FordPass Last Charge is finally archived.
             self._finish_external_meter(charge)
@@ -4567,6 +4579,19 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
 
             await self._apply_home_charging_costs(charge_obj)
             self._apply_dynamic_meter_costs(charge_obj)
+            configured_electricity_price = optional_float(
+                self.config.get(CONF_ELECTRICITY_PRICE)
+            )
+            if (
+                charge_obj.energy_cost is None
+                and charge_obj.energy_billed_kwh is not None
+                and configured_electricity_price is not None
+            ):
+                charge_obj.energy_cost = (
+                    charge_obj.energy_billed_kwh * configured_electricity_price
+                )
+                charge_obj.currency = "RON"
+                charge_obj.cost_source = "configured_price"
             charge_obj.finalize_costs()
             charge = charge_obj.to_dict()
 
