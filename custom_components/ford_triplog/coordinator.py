@@ -1186,7 +1186,20 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             if tracker_entity_id
             else None
         )
-        data["trip_distance_km"] = optional_float(data.get(CONF_TRIP_DISTANCE))
+        distance_entity_id = self.config.get(CONF_TRIP_DISTANCE)
+        distance_entity = (
+            self.hass.states.get(distance_entity_id)
+            if distance_entity_id
+            else None
+        )
+        trip_distance_km = optional_float(data.get(CONF_TRIP_DISTANCE))
+        distance_unit = str(
+            (distance_entity.attributes or {}).get("unit_of_measurement", "km")
+            if distance_entity else "km"
+        ).strip().lower()
+        if trip_distance_km is not None and distance_unit in {"mi", "mile", "miles"}:
+            trip_distance_km *= 1.609344
+        data["trip_distance_km"] = trip_distance_km
         data["fuel_consumption_l_100km"] = optional_float(data.get(CONF_FUEL_CONSUMPTION))
         temperature_entity_id = self.config.get(CONF_OUTSIDE_TEMPERATURE)
         temperature_entity = self.hass.states.get(temperature_entity_id) if temperature_entity_id else None
