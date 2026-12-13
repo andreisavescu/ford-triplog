@@ -506,8 +506,61 @@ class FordTriplogHistory:
         if latest_trip is not None:
             await self.storage.save_last_trip(latest_trip)
 
+        # Charging records keep wall energy separate from trip battery energy.
+        # Only apply the configured fallback price to records without a manual,
+        # receipt, dynamic-meter or tariff-derived cost.
+        updated_charges = 0
+        latest_charge = None
+        latest_charge_key = ""
+        if electricity_price_per_kwh is not None:
+            charges = await self.get_all_charges()
+            for original in charges:
+                if not isinstance(original, dict):
+                    continue
+                charge = dict(original)
+                cost_source = str(charge.get("cost_source") or "none").lower()
+                if cost_source not in {"none", "configured_price"}:
+                    continue
+                try:
+                    billed_energy = float(charge.get("energy_billed_kwh"))
+                except (TypeError, ValueError):
+                    continue
+                if billed_energy <= 0:
+                    continue
+
+                energy_cost = billed_energy * float(electricity_price_per_kwh)
+                charge["energy_cost"] = energy_cost
+                charge["energy_price_per_kwh"] = float(electricity_price_per_kwh)
+                charge["currency"] = currency
+                charge["cost_source"] = "configured_price"
+                fee_total = sum(
+                    float(charge.get(field) or 0.0)
+                    for field in (
+                        "session_fee", "time_fee", "blocking_fee",
+                        "parking_fee", "other_cost",
+                    )
+                )
+                total_cost = energy_cost + fee_total
+                charge["cost_total"] = total_cost
+                charge["effective_price_per_kwh"] = total_cost / billed_energy
+                charge["price_per_kwh"] = charge["effective_price_per_kwh"]
+                if await self.storage.save_charge(charge):
+                    updated_charges += 1
+                    sort_key = str(charge.get("end_time") or charge.get("start_time") or "")
+                    if sort_key >= latest_charge_key:
+                        latest_charge_key = sort_key
+                        latest_charge = charge
+
+        if latest_charge is not None:
+            await self.storage.save_last_charge(latest_charge)
+
         self.battery_capacity_kwh = capacity
         await self.refresh_statistics()
+        _LOGGER.info(
+            "Historical rebuild completed: trips=%d charges=%d",
+            updated,
+            updated_charges,
+        )
         return updated
 
     async def refresh_statistics(self):
