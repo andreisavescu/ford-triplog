@@ -1918,7 +1918,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     }
                     return await self.async_step_charge_cost_result()
 
-        default_currency = str(charge.currency or "CHF").upper()
+        default_currency = str(charge.currency or "RON").upper()
         default_energy_billed = (
             float(charge.energy_billed_kwh)
             if getattr(charge, "energy_billed_kwh", None) is not None
@@ -2029,6 +2029,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                                 "EUR",
                                 "GBP",
                                 "USD",
+                                "RON",
                             ],
                             custom_value=True,
                             mode=selector.SelectSelectorMode.DROPDOWN,
@@ -3898,10 +3899,10 @@ class FordTriplogOptionsFlow(OptionsFlow):
             ),
             vol.Optional(
                 CONF_PAUSE_CURRENCY,
-                default=str(override.get("currency") or "CHF"),
+                default=str(override.get("currency") or "RON"),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=["CHF", "EUR", "GBP", "USD"],
+                    options=["CHF", "EUR", "GBP", "USD", "RON"],
                     custom_value=True,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
