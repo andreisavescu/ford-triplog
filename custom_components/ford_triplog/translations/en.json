@@ -137,7 +137,8 @@
           "vehicle_sensors": "Vehicle sensors",
           "vehicle_settings": "Vehicle",
           "home_tariff_settings": "Home charging tariffs",
-          "parser_profiles": "Parser profiles"
+          "parser_profiles": "Parser profiles",
+          "trip_values_rebuild": "Rebuild historical trip values"
         },
         "menu_option_descriptions": {
           "general_settings": "Edit trip, charging, vehicle and tariff options.",
@@ -148,7 +149,8 @@
           "vehicle_sensors": "Change the vehicle entities used by Ford Triplog.",
           "vehicle_settings": "View the detected vehicle identity and change its display name.",
           "home_tariff_settings": "Manage year-specific home charging tariff periods.",
-          "parser_profiles": "View, edit and delete custom receipt parser profiles."
+          "parser_profiles": "View, edit and delete custom receipt parser profiles.",
+          "trip_values_rebuild": "Recalculate archived trip energy, consumption and costs using the current battery capacity and prices."
         }
       },
       "import_charging_sites": {
@@ -1593,6 +1595,13 @@
         "description": "Delete {profile}?",
         "data": {
           "confirm": "Confirm deletion"
+        }
+      },
+      "trip_values_rebuild": {
+        "title": "Rebuild historical trip values",
+        "description": "This recalculates energy, electric consumption, fuel used and trip costs for all archived trips using the currently configured battery capacity and prices. Original SOC, odometer, GPS, timestamps and FordPass measurements are preserved. Export your data before proceeding.",
+        "data": {
+          "confirm": "I have exported my data and want to rebuild all archived trips"
         }
       }
     },
