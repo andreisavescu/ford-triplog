@@ -146,6 +146,8 @@ CHARGE_EXPORT_FIELDS = (
     "charge_id",
     "start_time",
     "end_time",
+    "completion_odometer_km",
+    "outside_temperature_c",
     "detected_start_time",
     "detected_end_time",
     "duration_seconds",
@@ -441,6 +443,8 @@ def _charge_row(charge: Any) -> dict[str, Any]:
         "charge_id": _csv_value(data.get("charge_id")),
         "start_time": _csv_value(data.get("start_time")),
         "end_time": _csv_value(data.get("end_time")),
+        "completion_odometer_km": _csv_value(data.get("completion_odometer_km")),
+        "outside_temperature_c": _csv_value(data.get("outside_temperature_c")),
         "detected_start_time": _csv_value(data.get("detected_start_time")),
         "detected_end_time": _csv_value(data.get("detected_end_time")),
         "duration_seconds": _csv_value(
