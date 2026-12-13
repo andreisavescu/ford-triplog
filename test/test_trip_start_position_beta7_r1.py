@@ -143,7 +143,11 @@ class ParkGpsStaleTrackerTests(unittest.TestCase):
         tracker = (ROOT / "custom_components" / "ford_triplog" / "route_tracker.py").read_text()
         self.assertIn("def get_recent_points(", tracker)
         self.assertGreaterEqual(coordinator.count("self.route_tracker.get_recent_points("), 2)
-        self.assertGreaterEqual(coordinator.count("route_points=recent_route_points"), 2)
+        # The delayed Smart Trip path passes the complete bounded tail to
+        # stabilization; the live refresh path passes its validated latest
+        # pre-OFF point to the OEM confirmation helper.
+        self.assertGreaterEqual(coordinator.count("route_points=recent_route_points"), 1)
+        self.assertGreaterEqual(coordinator.count("route_point=pre_off_point"), 1)
 
 
 if __name__ == "__main__":
