@@ -455,6 +455,7 @@ class FordTriplogHistory:
                 start_soc = float(trip.get("start_soc"))
                 end_soc = float(trip.get("end_soc"))
             except (TypeError, ValueError):
+                capacity_recalculated = False
                 try:
                     energy = float(trip.get("energy_used_kwh"))
                 except (TypeError, ValueError):
@@ -463,6 +464,7 @@ class FordTriplogHistory:
                 soc_recovered = trip.get("soc_recovered")
                 regenerated = trip.get("regenerated_energy_kwh")
             else:
+                capacity_recalculated = True
                 energy = (start_soc - end_soc) * capacity / 100.0
                 soc_used = start_soc - end_soc
                 soc_recovered = max(end_soc - start_soc, 0.0)
@@ -473,7 +475,11 @@ class FordTriplogHistory:
             except (TypeError, ValueError):
                 distance = None
 
-            trip["battery_capacity_kwh"] = capacity
+            trip["battery_capacity_kwh"] = (
+                capacity
+                if capacity_recalculated
+                else trip.get("battery_capacity_kwh", capacity)
+            )
             trip["energy_used_kwh"] = energy
             trip["soc_used"] = soc_used
             trip["soc_recovered"] = soc_recovered
