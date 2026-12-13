@@ -6585,10 +6585,15 @@ class FordTriplogOptionsFlow(OptionsFlow):
                         if parsed is not None:
                             trip_dates.append(dt_util.as_local(parsed).date())
                     if trip_dates:
-                        await journey_rebuilder.async_rebuild_journeys(
-                            start_date=min(trip_dates),
-                            end_date=max(trip_dates),
-                        )
+                        try:
+                            await journey_rebuilder.async_rebuild_journeys(
+                                start_date=min(trip_dates),
+                                end_date=max(trip_dates),
+                            )
+                        except Exception:  # noqa: BLE001
+                            _LOGGER.exception(
+                                "Journey rebuild failed after historical trip recalculation"
+                            )
                 from homeassistant.components import persistent_notification
                 persistent_notification.async_create(
                     self.hass,
