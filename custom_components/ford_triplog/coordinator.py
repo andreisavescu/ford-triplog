@@ -170,7 +170,7 @@ LATE_LAST_CHARGE_LOCATION_TOLERANCE_METERS = 1000.0
 DEFAULT_CHARGING_SITE_RADIUS_METERS = 10
 CHARGING_SITE_DATABASE_DIRECTORY = "charging_sites"
 CHARGING_SITE_GENERATED_DIRECTORY = "generated"
-DEFAULT_CHARGING_SITE_COUNTRY = "CH"
+DEFAULT_CHARGING_SITE_COUNTRY = "RO"
 CONF_CHARGING_SITE_COUNTRY = "charging_site_country"
 
 CONF_HOME_TARIFF_ENABLED = "home_tariff_enabled"
@@ -1343,6 +1343,30 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 await self.storage.save_current_charge(
                     self.current_charge.to_dict()
                 )
+                if self.current_charge.completion_time is not None:
+                    charge = self.current_charge
+                    odometer = (
+                        f"{charge.completion_odometer_km:.1f} km"
+                        if charge.completion_odometer_km is not None
+                        else "unavailable"
+                    )
+                    temperature = (
+                        f"{charge.outside_temperature_c:.1f} °C"
+                        if charge.outside_temperature_c is not None
+                        else "unavailable"
+                    )
+                    persistent_notification.async_create(
+                        self.hass,
+                        (
+                            f"Odometer: {odometer}\\n"
+                            f"Outside temperature: {temperature}\\n\\n"
+                            "Please enter the charger energy consumed (kWh) "
+                            "in Ford Triplog → Charging sessions → Edit costs. "
+                            "This is stored separately from battery energy."
+                        ),
+                        title="Ford Triplog – Charging completed",
+                        notification_id=f"ford_triplog_charge_energy_{charge.charge_id}",
+                    )
 
         if (
             self.last_charge_entity
@@ -3818,6 +3842,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             charge.charging_type,
             charge.charger_energy_output_kwh,
             charge.energy_added_kwh_charging_status,
+            charge.completion_odometer_km,
+            charge.outside_temperature_c,
         )
 
         if charge.completion_time is None:
@@ -3838,6 +3864,12 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
         if completion_soc is None:
             completion_soc = optional_float(charge.last_live_charging_soc)
         charge.completion_soc = completion_soc
+        if charge.completion_odometer_km is None:
+            charge.completion_odometer_km = optional_float(state.get("odometer"))
+        if charge.outside_temperature_c is None:
+            charge.outside_temperature_c = optional_float(
+                state.get("outside_temperature_c")
+            )
 
         charger_energy = optional_float(
             state.get("charger_energy_output_kwh")
@@ -3856,6 +3888,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             charge.charging_type,
             charge.charger_energy_output_kwh,
             charge.energy_added_kwh_charging_status,
+            charge.completion_odometer_km,
+            charge.outside_temperature_c,
         )
         return after != before
 
