@@ -1380,7 +1380,7 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
         if trip_started:
             await self.start_trip()
         elif trip_stopped:
-            await self.finish_trip()
+            await self.finish_trip(end_time=event.time_fired)
 
         # Charge handling. Without an auto-detected plug sensor (for example
         # JAC), the proven charging-state lifecycle remains unchanged. With a
@@ -3452,7 +3452,7 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
 
         await self.storage.save_current_trip(self.current_trip.to_dict())
 
-    async def finish_trip(self):
+    async def finish_trip(self, end_time=None):
         """Pause the trip and capture its end state immediately."""
 
         # While the Smart Trip timeout saves the previous trip, current_trip
@@ -3479,32 +3479,16 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
         self._trip_finishing = True
 
         try:
-            if self.route_tracker is not None:
-                await self.route_tracker.async_pause()
-
-            if self.smart_trip_timer:
-                self.smart_trip_timer.cancel()
-                self.smart_trip_timer = None
-
-            _LOGGER.info("Capturing stable trip end state")
-
-            state = await self._wait_for_stable_vehicle_state(
-                minimum_odometer=trip.start_odometer,
-                timeout=TRIP_END_ODOMETER_TIMEOUT,
-            )
-            end_time = dt_util.now()
-            # Smart Trip keeps a snapshot from the real OFF edge. Reconcile
-            # odometer lag and an accurate pre-OFF route point without waiting
-            # for the 180s timeout or touching active trips.
-            recent_route_points = (
-                self.route_tracker.get_recent_points(end_state=state, end_time=end_time)
-                if self.route_tracker is not None else []
-            )
-            self._stabilize_parked_position(
-                state, route_point=recent_route_points[-1] if recent_route_points else None,
-                route_points=recent_route_points, expected_end=end_time,
-            )
-            address = await self._get_address(state)
+            # Capture ignition-OFF values before route tracker, geocoding or
+            # FordPass stabilization can delay the trip snapshot.
+            state = self._read_vehicle_state()
+            end_time = end_time or dt_util.now()
+            if isinstance(end_time, str):
+                end_time = dt_util.parse_datetime(end_time) or dt_util.now()
+            if end_time.tzinfo is None:
+                end_time = end_time.replace(tzinfo=dt_util.UTC)
+            _LOGGER.info("Capturing ignition-OFF trip snapshot")
+            address = None
 
             # The trip may have been changed while awaiting FordPass data.
             # Never finalize a different or already-cleared trip.
@@ -3522,7 +3506,59 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 "address": address,
                 "end_time": end_time,
                 "gps_updated_at": state.get("gps_updated_at"),
+                "trip_distance_km": state.get("trip_distance_km"),
+                "fuel_consumption_l_100km": state.get("fuel_consumption_l_100km"),
+                "outside_temperature_c": state.get("outside_temperature_c"),
             }
+
+            # Calculate and announce a preview at the OFF edge. Keep the live
+            # object unfinalized so existing Smart Trip resume/merge remains intact.
+            preview = Trip.from_dict(
+                trip.to_dict(),
+                battery_capacity_kwh=self.battery_capacity,
+            )
+            preview.finish(
+                odometer=state.get("odometer"),
+                soc=state.get("soc"),
+                latitude=state.get("latitude"),
+                longitude=state.get("longitude"),
+                end_time=end_time,
+                distance_km=state.get("trip_distance_km"),
+                distance_source="fordpass" if state.get("trip_distance_km") is not None else None,
+                fuel_consumption_l_100km=state.get("fuel_consumption_l_100km"),
+                outside_temperature_c=state.get("outside_temperature_c"),
+            )
+            preview_data = preview.to_dict()
+            self._calculate_trip_cost_fields(preview_data)
+            self.hass.bus.async_fire("ford_triplog_trip_finished", preview_data)
+            message = (
+                f"Distance: {preview_data.get('distance_km'):.2f} km"
+                if preview_data.get("distance_km") is not None
+                else "Distance: unavailable"
+            )
+            if preview_data.get("duration_seconds") is not None:
+                message += f"\\nDuration: {preview_data['duration_seconds'] // 60} min"
+            if preview_data.get("average_speed_kmh") is not None:
+                message += f"\\nAverage speed: {preview_data['average_speed_kmh']:.1f} km/h"
+            if preview_data.get("energy_used_kwh") is not None:
+                message += f"\\nBattery energy: {preview_data['energy_used_kwh']:.2f} kWh"
+            if preview_data.get("electric_cost") is not None:
+                message += f"\\nElectric cost: {preview_data['electric_cost']:.2f} RON"
+            if preview_data.get("fuel_consumption_l_100km") is not None:
+                message += f"\\nFuel consumption: {preview_data['fuel_consumption_l_100km']:.2f} L/100 km"
+            if preview_data.get("fuel_cost") is not None:
+                message += f"\\nFuel cost: {preview_data['fuel_cost']:.2f} RON"
+            if preview_data.get("outside_temperature_c") is not None:
+                message += f"\\nOutside temperature: {preview_data['outside_temperature_c']:.1f} °C"
+            persistent_notification.async_create(
+                self.hass,
+                message,
+                title="Ford Triplog – Trip ended",
+                notification_id=f"ford_triplog_trip_end_{trip.trip_id}",
+            )
+
+            if self.route_tracker is not None:
+                await self.route_tracker.async_pause()
 
             # Smart Trip pauses the captured trip object. The timeout only
             # decides whether this snapshot is finalized or discarded.
@@ -4342,6 +4378,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             else None
         )
 
+        self._calculate_trip_cost_fields(trip)
+
         await self.storage.save_trip(trip)
         await self.storage.save_last_trip(trip)
         await self.history.refresh_statistics()
@@ -4399,6 +4437,39 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
         self._schedule_coordinator_update(state)
 
         _LOGGER.info("Trip saved successfully")
+
+
+    def _calculate_trip_cost_fields(self, trip: dict[str, Any]) -> None:
+        """Calculate trip costs using the configured RON prices."""
+        electricity_price = optional_float(self.config.get(CONF_ELECTRICITY_PRICE))
+        fuel_price = optional_float(self.config.get(CONF_FUEL_PRICE))
+        distance = optional_float(trip.get("distance_km"))
+        energy = optional_float(trip.get("energy_used_kwh"))
+        fuel_rate = optional_float(trip.get("fuel_consumption_l_100km"))
+        fuel_used = (
+            fuel_rate * distance / 100.0
+            if fuel_rate is not None and distance is not None and distance >= 0
+            else None
+        )
+        trip["fuel_used_litres"] = fuel_used
+        trip["electricity_price_per_kwh"] = electricity_price
+        trip["fuel_price_per_litre"] = fuel_price
+        trip["electric_cost"] = (
+            energy * electricity_price
+            if energy is not None and electricity_price is not None
+            else None
+        )
+        trip["fuel_cost"] = (
+            fuel_used * fuel_price
+            if fuel_used is not None and fuel_price is not None
+            else None
+        )
+        components = [
+            value for value in (trip.get("electric_cost"), trip.get("fuel_cost"))
+            if value is not None
+        ]
+        trip["cost_total"] = sum(components) if components else None
+        trip["currency"] = "RON"
 
 
     async def _apply_home_charging_costs(
@@ -4941,6 +5012,10 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 longitude=end_state.get("longitude"),
                 address=end_state.get("address"),
                 end_time=end_state.get("end_time"),
+                distance_km=end_state.get("trip_distance_km"),
+                distance_source="fordpass" if end_state.get("trip_distance_km") is not None else None,
+                fuel_consumption_l_100km=end_state.get("fuel_consumption_l_100km"),
+                outside_temperature_c=end_state.get("outside_temperature_c"),
             )
 
             if self.route_tracker is not None:
