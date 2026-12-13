@@ -1761,6 +1761,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
         if not self._selected_charge_id:
             return await self.async_step_charge_selection()
 
+        context_config = self._get_context_config()
         manager = self._get_charge_manager()
         charge_text = await self._async_get_charge_translations()
         charge = await manager.async_get_charge(
