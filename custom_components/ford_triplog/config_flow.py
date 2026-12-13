@@ -11086,7 +11086,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     CONF_CHARGING_SITE_COUNTRY,
                     default=self._options.get(
                         CONF_CHARGING_SITE_COUNTRY,
-                        "CH",
+                        "RO",
                     ),
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
@@ -11143,7 +11143,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                     CONF_HOME_TARIFF_CURRENCY,
                     default=self._options.get(
                         CONF_HOME_TARIFF_CURRENCY,
-                        "CHF",
+                        "RON",
                     ),
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
