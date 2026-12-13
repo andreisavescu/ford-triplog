@@ -6558,7 +6558,7 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 history = runtime_data.get("history")
                 if history is None:
                     raise HomeAssistantError("Trip history is not initialized")
-                updated = await history.rebuild_trip_values(
+                updated_trips, updated_charges = await history.rebuild_trip_values(
                     battery_capacity_kwh=float(
                         context_config.get(CONF_BATTERY_CAPACITY)
                         or DEFAULT_BATTERY_CAPACITY_KWH
@@ -6592,7 +6592,11 @@ class FordTriplogOptionsFlow(OptionsFlow):
                 from homeassistant.components import persistent_notification
                 persistent_notification.async_create(
                     self.hass,
-                    f"Rebuilt energy, consumption and costs for {updated} archived trips.",
+                    (
+                        f"Rebuilt energy, consumption and costs for "
+                        f"{updated_trips} archived trips and "
+                        f"{updated_charges} charging sessions."
+                    ),
                     title="Ford Triplog historical trip rebuild",
                     notification_id="ford_triplog_trip_values_rebuild",
                 )
