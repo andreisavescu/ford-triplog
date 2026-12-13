@@ -872,9 +872,22 @@ class FordTriplogCostOverviewTCOSensor(SensorEntity):
                     str(start_time).replace("Z", "+00:00")
                 )
                 local_start = dt_util.as_local(parsed)
-                fuel_cost = float(trip.get("fuel_cost") or 0.0)
             except (TypeError, ValueError):
                 continue
+
+            fuel_cost_value = trip.get("fuel_cost")
+            try:
+                fuel_cost = float(fuel_cost_value)
+            except (TypeError, ValueError):
+                # Support archived records that already contain the raw fuel
+                # rate and price but have not yet been through the rebuild.
+                try:
+                    fuel_rate = float(trip.get("fuel_consumption_l_100km"))
+                    distance = float(trip.get("distance_km"))
+                    fuel_price = float(trip.get("fuel_price_per_litre"))
+                    fuel_cost = fuel_rate * distance / 100.0 * fuel_price
+                except (TypeError, ValueError):
+                    fuel_cost = 0.0
             if fuel_cost <= 0:
                 continue
             month_key = local_start.strftime("%Y-%m")
