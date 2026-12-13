@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +48,7 @@ def _load_trip_model():
     )
     trip_module = importlib.util.module_from_spec(trip_spec)
 
-    with unittest.mock.patch.dict(
+    with mock.patch.dict(
         sys.modules,
         {
             "homeassistant": homeassistant,
