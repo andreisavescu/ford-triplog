@@ -54,6 +54,7 @@ sandbox = {
     "optional_float": lambda v: float(v) if v is not None else None,
     "timedelta": timedelta,
     "_LOGGER": logging.getLogger("ford_triplog_r7_tests"),
+    "persistent_notification": SimpleNamespace(async_create=Mock()),
 }
 namespace = dict(sandbox)
 module = ast.Module(
@@ -103,6 +104,7 @@ def fake_coordinator(*, plug_entity="sensor.fordpass_example_elvehplug",
                      completion=COMPLETED):
     c = MethodsUnderTest()
     c._charge_lock = asyncio.Lock()
+    c.hass = object()
     c.current_charge = FakeCharge(completion)
     c.plug_entity = plug_entity
     c.last_charge_entity = "sensor.fordpass_example_energytransferlogentry"
