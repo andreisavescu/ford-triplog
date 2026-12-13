@@ -114,6 +114,7 @@ def fake_coordinator(*, plug_entity="sensor.fordpass_example_elvehplug",
     c._read_vehicle_state = Mock(return_value={
         "charging": "NOT_PLUGGED_IN", "charging_soc": 80, "soc": 80,
         "latitude": 47.1, "longitude": 8.9,
+        "odometer": 64211.0, "outside_temperature_c": 8.5,
     })
     c._capture_charging_completion_snapshot = Mock(return_value=False)
     c._finish_external_meter = Mock()
@@ -153,7 +154,12 @@ class PlugOutTimestampTests(IsolatedAsyncioTestCase):
         self.assertEqual(charge.end_time, END.isoformat())
         self.assertEqual(charge.detected_end_time, END.isoformat())
         self.assertEqual(charge.completion_time, COMPLETED.isoformat())
-        c.storage.save_current_charge.assert_awaited_once()
+        # The completion snapshot is persisted immediately, then the
+        # finalized local session is persisted again after stable-state checks.
+        self.assertEqual(c.storage.save_current_charge.await_count, 2)
+        immediate = c.storage.save_current_charge.await_args_list[0].args[0]
+        self.assertEqual(immediate["completion_odometer_km"], 64211.0)
+        self.assertEqual(immediate["outside_temperature_c"], 8.5)
         self.assertEqual(
             c.storage.save_current_charge.await_args.args[0]["end_time"],
             END.isoformat(),
