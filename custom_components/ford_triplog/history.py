@@ -439,9 +439,9 @@ class FordTriplogHistory:
                 start_soc = float(trip.get("start_soc"))
                 end_soc = float(trip.get("end_soc"))
             except (TypeError, ValueError):
-                energy = None
-                soc_recovered = None
-                regenerated = None
+                energy = trip.get("energy_used_kwh")
+                soc_recovered = trip.get("soc_recovered")
+                regenerated = trip.get("regenerated_energy_kwh")
             else:
                 energy = (start_soc - end_soc) * capacity / 100.0
                 soc_recovered = max(end_soc - start_soc, 0.0)
