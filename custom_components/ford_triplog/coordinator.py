@@ -1209,7 +1209,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             temperature_c = (temperature_c - 32.0) * 5.0 / 9.0
         data["outside_temperature_c"] = temperature_c
 
-        data["latitude"] = tracker.attributes.get("latitude") if tracker else None        data["longitude"] = tracker.attributes.get("longitude") if tracker else None
+        data["latitude"] = tracker.attributes.get("latitude") if tracker else None
+        data["longitude"] = tracker.attributes.get("longitude") if tracker else None
 
         # HA last_updated is the observation time, not the OEM sampling time.
         # Pair GPS JSON timestamps only with matching VIN tracker coordinates.
@@ -3551,19 +3552,19 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 else "Distance: unavailable"
             )
             if preview_data.get("duration_seconds") is not None:
-                message += f"\\nDuration: {preview_data['duration_seconds'] // 60} min"
+                message += f"\nDuration: {preview_data['duration_seconds'] // 60} min"
             if preview_data.get("average_speed_kmh") is not None:
-                message += f"\\nAverage speed: {preview_data['average_speed_kmh']:.1f} km/h"
+                message += f"\nAverage speed: {preview_data['average_speed_kmh']:.1f} km/h"
             if preview_data.get("energy_used_kwh") is not None:
-                message += f"\\nBattery energy: {preview_data['energy_used_kwh']:.2f} kWh"
+                message += f"\nBattery energy: {preview_data['energy_used_kwh']:.2f} kWh"
             if preview_data.get("electric_cost") is not None:
-                message += f"\\nElectric cost: {preview_data['electric_cost']:.2f} RON"
+                message += f"\nElectric cost: {preview_data['electric_cost']:.2f} RON"
             if preview_data.get("fuel_consumption_l_100km") is not None:
-                message += f"\\nFuel consumption: {preview_data['fuel_consumption_l_100km']:.2f} L/100 km"
+                message += f"\nFuel consumption: {preview_data['fuel_consumption_l_100km']:.2f} L/100 km"
             if preview_data.get("fuel_cost") is not None:
-                message += f"\\nFuel cost: {preview_data['fuel_cost']:.2f} RON"
+                message += f"\nFuel cost: {preview_data['fuel_cost']:.2f} RON"
             if preview_data.get("outside_temperature_c") is not None:
-                message += f"\\nOutside temperature: {preview_data['outside_temperature_c']:.1f} °C"
+                message += f"\nOutside temperature: {preview_data['outside_temperature_c']:.1f} °C"
             if preview_data.get("cost_total") is not None:
                 message += f"\nTotal trip cost: {preview_data['cost_total']:.2f} RON"
             if preview_data.get("start_odometer") is not None and preview_data.get("end_odometer") is not None:
@@ -4300,8 +4301,8 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
             persistent_notification.async_create(
                 self.hass,
                 (
-                    f"Odometer: {odometer}\\n"
-                    f"Outside temperature: {temperature}\\n\\n"
+                    f"Odometer: {odometer}\n"
+                    f"Outside temperature: {temperature}\n\n"
                     "Please enter the charger energy consumed (kWh) "
                     "in Ford Triplog → Charging sessions → Edit costs. "
                     "This is stored separately from battery energy."
