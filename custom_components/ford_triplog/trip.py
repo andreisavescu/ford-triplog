@@ -117,6 +117,9 @@ class Trip:
         if measured_distance is not None and measured_distance >= 0:
             self.distance_km = measured_distance
             self.distance_source = distance_source or "fordpass"
+        elif distance_source == "fordpass":
+            self.distance_km = None
+            self.distance_source = "fordpass_unavailable"
         elif self.distance_km is None and self.start_odometer is not None and self.end_odometer is not None:
             self.distance_km = max(
                 0.0, self.end_odometer - self.start_odometer
