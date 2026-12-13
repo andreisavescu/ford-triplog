@@ -285,6 +285,7 @@ class Charge:
             "ocr",
             "home_tariff",
             "work_tariff",
+            "configured_price",
         }:
             self.cost_source = "none"
 
