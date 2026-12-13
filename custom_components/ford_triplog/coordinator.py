@@ -5092,7 +5092,10 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 address=end_state.get("address"),
                 end_time=end_state.get("end_time"),
                 distance_km=end_state.get("trip_distance_km"),
-                distance_source=end_state.get("trip_distance_source"),
+                distance_source=(
+                    end_state.get("trip_distance_source")
+                    or ("fordpass" if self.config.get(CONF_TRIP_DISTANCE) else None)
+                ),
                 fuel_consumption_l_100km=end_state.get("fuel_consumption_l_100km"),
                 outside_temperature_c=end_state.get("outside_temperature_c"),
             )
