@@ -45,7 +45,7 @@
           "trip_distance": "FordPass trip distance (decimal km)",
           "fuel_consumption": "FordPass fuel consumption (L/100 km)",
           "outside_temperature": "FordPass outside temperature",
-          "electricity_price_per_kwh": "Electricity price (RON/kWh)",
+          "electricity_price_per_kwh": "Default electricity price (RON/kWh)",
           "fuel_price_per_litre": "Fuel price (RON/litre)"
         },
         "data_description": {
@@ -352,12 +352,12 @@
       },
       "charge_cost_edit": {
         "title": "Edit charging costs",
-        "description": "**Charging session:** {charge_id}\n\n**Date:** {date}\n**Location:** {location}\n**Energy added to vehicle:** {energy_kwh} kWh\n**State of charge:** {start_soc} % → {end_soc} %\n\n**Billed energy:** {current_energy_billed_kwh} kWh\n**Charging loss:** {current_charging_loss_kwh} kWh ({current_charging_loss_percent} %)\n**Current cost:** {current_cost} {current_currency}\n**Energy price per kWh:** {current_energy_price_per_kwh}\n**Effective price per kWh:** {current_price_per_kwh}",
+        "description": "**Charging session:** {charge_id}\n\n**Date:** {date}\n**Location:** {location}\n**Energy added to vehicle:** {energy_kwh} kWh\n**State of charge:** {start_soc} % → {end_soc} %\n\n**Charger energy consumed:** {current_energy_billed_kwh} kWh\n**Charging loss:** {current_charging_loss_kwh} kWh ({current_charging_loss_percent} %)\n**Current cost:** {current_cost} {current_currency}\n**Energy price per kWh:** {current_energy_price_per_kwh}\n**Effective price per kWh:** {current_price_per_kwh}",
         "data": {
           "cost_total": "Total cost",
           "currency": "Currency",
           "action": "Action",
-          "energy_billed_kwh": "Billed energy",
+          "energy_billed_kwh": "Charger energy consumed (kWh)",
           "energy_cost": "Energy cost",
           "session_fee": "Start / session fee",
           "time_fee": "Time fee",
@@ -369,7 +369,7 @@
           "cost_total": "Optional total for simple or older entries. When detailed cost components are entered, the total is calculated automatically.",
           "currency": "Three-letter currency code, for example CHF or EUR.",
           "action": "Save costs or remove all stored cost information.",
-          "energy_billed_kwh": "Energy shown on the invoice, charging station, or charging app. Used to calculate charging losses.",
+          "energy_billed_kwh": "Energy drawn from the wall charger or meter, not energy added to the battery. Used to calculate charging losses and electricity cost.",
           "energy_cost": "Energy-only cost excluding additional fees.",
           "session_fee": "One-time start or session fee.",
           "time_fee": "Time-based charging fee.",
@@ -745,7 +745,7 @@
           "home_tariff_summer_price": "Summer tariff (April 1 to September 30)",
           "home_tariff_winter_price": "Winter tariff (October 1 to March 31)",
           "home_tariff_currency": "Home tariff currency",
-          "electricity_price_per_kwh": "Electricity price (RON/kWh)",
+          "electricity_price_per_kwh": "Default electricity price (RON/kWh)",
           "fuel_price_per_litre": "Fuel price (RON/litre)"
         },
         "data_description": {
