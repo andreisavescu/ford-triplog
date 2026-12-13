@@ -3551,6 +3551,13 @@ class FordTriplogCoordinator(DataUpdateCoordinator):
                 message += f"\\nFuel cost: {preview_data['fuel_cost']:.2f} RON"
             if preview_data.get("outside_temperature_c") is not None:
                 message += f"\\nOutside temperature: {preview_data['outside_temperature_c']:.1f} °C"
+            if preview_data.get("cost_total") is not None:
+                message += f"\nTotal trip cost: {preview_data['cost_total']:.2f} RON"
+            if preview_data.get("start_odometer") is not None and preview_data.get("end_odometer") is not None:
+                message += (
+                    f"\nOdometer: {preview_data['start_odometer']:.1f} → "
+                    f"{preview_data['end_odometer']:.1f} km"
+                )
             persistent_notification.async_create(
                 self.hass,
                 message,
